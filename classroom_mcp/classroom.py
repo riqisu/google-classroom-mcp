@@ -4,10 +4,12 @@ import json
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
+from google_auth_httplib2 import AuthorizedHttp
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 from .auth import get_credentials
+from .requests_http import RequestsHttp
 
 COURSE_STATES = ("ACTIVE", "ARCHIVED", "PROVISIONED", "DECLINED", "SUSPENDED")
 COURSEWORK_STATES = ("PUBLISHED", "DRAFT", "DELETED")
@@ -15,7 +17,14 @@ COURSEWORK_STATES = ("PUBLISHED", "DRAFT", "DELETED")
 
 @lru_cache(maxsize=1)
 def _service():
-    return build("classroom", "v1", credentials=get_credentials(), cache_discovery=False)
+    # NOTE: do not pass credentials= to build() here. googleapiclient
+    # replaces a caller-supplied http object with its own httplib2-based
+    # AuthorizedHttp whenever credentials are given, which would silently
+    # drop the proxy-aware transport below. Instead, wrap the credentials
+    # ourselves and pass the finished http object: when http is given,
+    # build() uses it as-is.
+    http = AuthorizedHttp(get_credentials(), http=RequestsHttp())
+    return build("classroom", "v1", http=http, cache_discovery=False)
 
 
 def _api_call(builder, **params):

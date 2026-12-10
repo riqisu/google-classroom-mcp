@@ -18,6 +18,11 @@ dependencies = [
     "google-auth>=2.23.0",
     "google-auth-oauthlib>=1.1.0",
     "google-auth-httplib2>=0.1.1",
+    # Proxy-aware HTTP transport for the Classroom API (see
+    # classroom_mcp/requests_http.py). httplib2 ignores HTTPS_PROXY, so
+    # without this the server cannot reach Google from behind an egress
+    # proxy (e.g. Meta Muse).
+    "requests>=2.31.0",
 ]
 
 [project.optional-dependencies]

@@ -62,6 +62,15 @@ google-classroom-mcp-auth
 A browser window opens; grant the read-only scopes. The refreshable token is cached at
 `~/.google-classroom-mcp/token.json`.
 
+**Headless hosts (no browser):** run `google-classroom-mcp-auth --no-browser`
+(or set `CLASSROOM_MCP_NO_BROWSER=1`). It prints an authorization URL instead:
+open it on another device, sign in, and paste back the `code=` value from the
+`http://localhost:8765/?code=...` redirect — that page itself will not load,
+but the code is in the address bar. Codes are single-use and expire after
+about 10 minutes, so paste it right away. The token exchange is a plain
+HTTPS POST, so it also works behind an egress proxy where the stock
+`run_local_server` flow cannot even start.
+
 ### 4. Connect an MCP host
 
 **opencode** (`~/.config/opencode/opencode.json`):
@@ -93,6 +102,44 @@ A browser window opens; grant the read-only scopes. The refreshable token is cac
 
 If the host cannot find `google-classroom-mcp`, use the absolute path to the script inside
 your venv (Windows: `...\.venv\Scripts\google-classroom-mcp.exe`).
+
+### Muse (Meta)
+
+Muse runs MCP servers over stdio from a sandboxed VM that only reaches the
+internet through an egress proxy. Two things matter there, both handled by
+this server:
+
+- **Proxy:** API calls go through a `requests`-based transport
+  (`classroom_mcp/requests_http.py`) that honours `HTTPS_PROXY` /
+  `HTTP_PROXY` and `REQUESTS_CA_BUNDLE`. The stock httplib2 transport
+  ignores those variables and fails with `SSL: WRONG_VERSION_NUMBER`.
+  A stdio MCP client only inherits a small environment whitelist, so
+  forward the proxy variables (and any custom CA bundle path) into the
+  server process explicitly — if the client does not forward them, the
+  server cannot see them.
+- **Headless sign-in:** there is no browser on the VM, so authorize with
+  `google-classroom-mcp-auth --no-browser` as described in step 3 above,
+  then start the server normally.
+
+Example Muse MCP client entry (stdio, command + explicit env):
+
+```json
+{
+  "mcpServers": {
+    "google-classroom": {
+      "command": "google-classroom-mcp",
+      "env": {
+        "HTTPS_PROXY": "http://proxy:3128",
+        "HTTP_PROXY": "http://proxy:3128",
+        "REQUESTS_CA_BUNDLE": "/path/to/ca-bundle.crt"
+      }
+    }
+  }
+}
+```
+
+Fill in the proxy URL and CA bundle path from your own environment (or omit
+them if the client already forwards them); the values above are placeholders.
 
 ### DeepSeek Harness (dsh)
 
@@ -138,6 +185,9 @@ and lets `deepseek-chat` call them in a loop.
 | `CLASSROOM_MCP_TOKEN_FILE` | Path to the cached token (default `<config>/token.json`) |
 | `CLASSROOM_MCP_CLIENT_ID` / `CLASSROOM_MCP_CLIENT_SECRET` | Inline OAuth client instead of a file |
 | `CLASSROOM_MCP_TOKEN_JSON` | Inline token JSON, for hosted/remote setups |
+| `CLASSROOM_MCP_NO_BROWSER` | Set to `1` to use headless console sign-in (same as `--no-browser`) |
+| `CLASSROOM_MCP_HTTP_TIMEOUT` | API request timeout in seconds (default `30`) |
+| `HTTPS_PROXY` / `HTTP_PROXY` / `REQUESTS_CA_BUNDLE` | Egress proxy and CA bundle; honoured by the `requests`-based API transport (required on proxy-only hosts such as Muse) |
 | `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` | Used only by `examples/deepseek_agent.py` |
 
 ## Security
